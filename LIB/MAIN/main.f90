@@ -245,17 +245,26 @@ program main
     tfile_headers(9) = "N_blocks_allocated"
     call init_t_file('performance.t', overwrite, tfile_headers(1:9) )
     call init_t_file('eps_norm.t', overwrite)
-    tfile_headers(2) = "dt"
-    tfile_headers(3) = "err"
-    tfile_headers(4) = "M_iter"
-    call init_t_file('krylov_err.t', overwrite, tfile_headers(1:4) )
+    ! only written by the Krylov time stepper
+    if (strings_are_similar(params%time_step_method, "krylov")) then
+        tfile_headers(1) = "time"
+        tfile_headers(2) = "dt"
+        tfile_headers(3) = "err"
+        tfile_headers(4) = "M_iter"
+        tfile_headers(5) = "M_max"
+        call init_t_file('krylov_err.t', overwrite, tfile_headers(1:5) )
+    endif
     tfile_headers(1) = "t0"
     tfile_headers(2) = "counter"
     tfile_headers(3) = "Nxfer_total"
     tfile_headers(4) = "Nxfer_done"
     tfile_headers(5) = "Nxfer_notPosNow"
     call init_t_file('block_xfer.t', overwrite, tfile_headers(1:5) )
-    call init_t_file('thresholding.t', overwrite)
+    ! only written by adapt_tree for the iterative thresholding indicators (CVS, image denoising)
+    if (params%coarsening_indicator == "threshold-cvs" .or. params%coarsening_indicator == "threshold-image-denoise" &
+        .or. params%coarsening_indicator_inicond == "threshold-cvs" .or. params%coarsening_indicator_inicond == "threshold-image-denoise") then
+        call init_t_file('thresholding.t', overwrite)
+    endif
     ! largest wavelet detail / threshold on Jmax blocks, written by coarseningIndicator_tree (see there for the columns)
     if (2*params%n_eqn+2 <= size(tfile_headers)) then
         tfile_headers(1) = "time"

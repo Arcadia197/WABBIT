@@ -93,8 +93,10 @@ subroutine multigrid_solve(params, hvy_sol, hvy_RHS, hvy_work, tree_ID, init_0, 
     enddo
 
     ! prepare full tree grid, this will be populated along the way
-    ! blocks are practically empty, but we fill them along the way so ref flag will be set to 0 to allow synching
-    call init_full_tree(params, tree_ID, Jmin_set=params%poisson_Jmin, set_ref=0)
+    ! The new mother blocks keep the status REF_TMP_EMPTY (as multigrid_upwards leaves them in every later cycle), so they do not take
+    ! part in the ghost node sync of the solution before the first cycle. With status 0 they were synced, with their empty data, as
+    ! same-level neighbours of leaf blocks next to a refined region, which spoiled the first residual of a warm start (init_0=.false.).
+    call init_full_tree(params, tree_ID, Jmin_set=params%poisson_Jmin)
 
     ! init solution on lower levels as zero, leaf is that from input array (reuses last time-step for example) or also set to zero
     do k_block = 1, hvy_n(tree_ID)

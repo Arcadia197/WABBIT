@@ -519,10 +519,17 @@ subroutine proto_NSI_EE(params)
     call init_t_file('dt.t', overwrite)
     call init_t_file('performance.t', overwrite)
     call init_t_file('eps_norm.t', overwrite)
-    call init_t_file('krylov_err.t', overwrite)
+    ! only written by the Krylov time stepper
+    if (strings_are_similar(params%time_step_method, "krylov")) then
+        call init_t_file('krylov_err.t', overwrite)
+    endif
     call init_t_file('balancing.t', overwrite)
     call init_t_file('block_xfer.t', overwrite)
-    call init_t_file('thresholding.t', overwrite)
+    ! only written by adapt_tree for the iterative thresholding indicators (CVS, image denoising)
+    if (params%coarsening_indicator == "threshold-cvs" .or. params%coarsening_indicator == "threshold-image-denoise" &
+        .or. params%coarsening_indicator_inicond == "threshold-cvs" .or. params%coarsening_indicator_inicond == "threshold-image-denoise") then
+        call init_t_file('thresholding.t', overwrite)
+    endif
     call init_t_file('poisson_solver.t', overwrite, (/ "           time", "        i_cycle", "  residual_Linf", "      n_classic", "           path", "        t_solve", "   residual_rel", "       solve_id" /))
 
     if (params%rank==0) then
