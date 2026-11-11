@@ -37,7 +37,10 @@ subroutine INICOND_NSPP( time, u, g, x0, dx, n_domain )
     integer(kind=2), intent(in) :: n_domain(3)
 
     real(kind=rk)    :: x, y, z, param_1, param_2
+    ! shear-tube IC (Grauer, Marliani, Germaschewski 1998, PRL 80, 4177; Bell and Marcus 1992, Eq. 3): hardcoded
+    real(kind=rk), parameter :: tube_rho = 0.15_rk, tube_delta = 0.0333_rk, tube_eps = 0.05_rk, tube_beta = 15.0_rk
     integer(kind=ik) :: ix, iy, iz, idir, Bs(3), iscalar, ix_global, iy_global
+    real(kind=rk)    :: y_prime   ! vortex-sheet IC: distance to the layer centre line in y, wrapped to (-pi,pi)
 
     ! compute the size of blocks
     Bs(1) = size(u,1) - 2*g
@@ -553,6 +556,51 @@ subroutine INICOND_NSPP( time, u, g, x0, dx, n_domain )
 
             enddo
         enddo
+
+    case ("shear-tube")
+        ! Shear tube of Bell and Marcus (1992, Eq. 3) as used by Grauer, Marliani, Germaschewski (1998, PRL 80, 4177), literal formula, 3D,
+        ! on the periodic unit cube, x,y,z relative to the box centre L/2:
+        ! u = ( tanh((rho - sqrt(y^2+z^2))/delta), 0, eps exp(-beta (x^2+y^2)) ), rho=0.15, delta=0.0333, eps=0.05, beta=15 (hardcoded, see
+        ! declarations; the ini key beta is NOT used). Exactly divergence free. u_z has a derivative jump at the periodic faces x,y = +-L/2.
+        if (params_nspp%dim /= 3) call abort(261111, "NSPP inicond shear-tube is a 3D test case, set dim=3")
+        do iz = 1, Bs(3)+2*g
+            z = dble(iz-(g+1)) * dx(3) + x0(3) - params_nspp%domain_size(3)/2.0_rk
+            if (z<-params_nspp%domain_size(3)/2.0_rk) z = z + params_nspp%domain_size(3)
+            if (z> params_nspp%domain_size(3)/2.0_rk) z = z - params_nspp%domain_size(3)
+            do iy = 1, Bs(2)+2*g
+                y = dble(iy-(g+1)) * dx(2) + x0(2) - params_nspp%domain_size(2)/2.0_rk
+                if (y<-params_nspp%domain_size(2)/2.0_rk) y = y + params_nspp%domain_size(2)
+                if (y> params_nspp%domain_size(2)/2.0_rk) y = y - params_nspp%domain_size(2)
+                do ix = 1, Bs(1)+2*g
+                    x = dble(ix-(g+1)) * dx(1) + x0(1) - params_nspp%domain_size(1)/2.0_rk
+                    if (x<-params_nspp%domain_size(1)/2.0_rk) x = x + params_nspp%domain_size(1)
+                    if (x> params_nspp%domain_size(1)/2.0_rk) x = x - params_nspp%domain_size(1)
+
+                    u(ix,iy,iz,1) = tanh((tube_rho - sqrt(y*y + z*z)) / tube_delta)
+                    u(ix,iy,iz,2) = 0.0_rk
+                    u(ix,iy,iz,3) = tube_eps * exp(-tube_beta * (x*x + y*y))
+                end do
+            end do
+        end do
+
+    case ("vortex-sheet")
+        ! Case vortex-sheet: Gaussian vortex layer of thickness delta = params_nspp%beta around the curve y = L/2 + (1/2) sin(x) (Caflisch 2017, 2022; Bergmann et al. 2024
+        ! Eq. 3 in the box [-pi,pi]^2, here shifted to [0,2 pi]^2). Vorticity omega = G_delta(y') - 1/(2 pi), G_delta Gaussian of unit integral, y' = y - L/2 - sin(x)/2
+        ! wrapped to (-pi,pi). Velocity u_x = F(y'), u_y = 0 with F(y') = -( erf(y'/(sqrt(2) delta))/2 - y'/(2 pi) ): then omega = -dF/dy' exactly,
+        ! F(+-pi) = 0 and F' continuous at the wrap, so the field is periodic and has zero mean. It is NOT divergence free (div u = -F' cos(x)/2),
+        ! the Helmholtz projection of main.f90 removes the gradient part and leaves omega untouched, so the projected field is Bergmann's IC.
+        ! Intended for domain_size = 2 pi (the sine has period 2 pi). The grid is built from the unprojected field.
+        if (params_nspp%dim /= 2) call abort(261111, "NSPP inicond vortex-sheet is a 2D test case, set dim=2")
+        do iy = 1, Bs(2)+2*g
+            y = dble(iy-(g+1)) * dx(2) + x0(2)
+            do ix = 1, Bs(1)+2*g
+                x = dble(ix-(g+1)) * dx(1) + x0(1)
+                y_prime = y - 0.5_rk*params_nspp%domain_size(2) - 0.5_rk*sin(x)
+                y_prime = modulo(y_prime + pi, 2.0_rk*pi) - pi
+                u(ix,iy,:,1) = -(0.5_rk*erf(y_prime/(sqrt(2.0_rk)*params_nspp%beta)) - y_prime/(2.0_rk*pi))
+                u(ix,iy,:,2) = 0.0_rk
+            end do
+        end do
 
     case default
         call abort(428764, "NSPP inicond: "//trim(adjustl(params_nspp%inicond))//" is unkown.")
