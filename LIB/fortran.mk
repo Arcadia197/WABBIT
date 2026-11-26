@@ -8,7 +8,7 @@ post_average_snapshots.f90 post_superstl.f90 post_dry_run.f90 performance_test.f
 post_dump_neighbors.f90 post_meta_analyse.f90 operator_reconstruction.f90 rhs_operator_reconstruction.f90 post_extract_slice.f90 \
 post_evaluate_thresholding.f90 post_unit_test.f90 post_compression_unit_test.f90 post_denoising.f90 post_cvs_invertibility_test.f90 \
 post_wavelet_transform.f90 post_wavelet_contributions.f90 post_denoising_test.f90 post_derivative.f90 proto_GS_multigrid.f90 proto_pressure_multigrid.f90 proto_projection_krylov.f90 \
-post_pressure_interpolation.f90 post_sort.f90 post_external_adapt.f90 post_filter.f90
+post_pressure_interpolation.f90 post_sort.f90 post_external_adapt.f90 post_filter.f90 post_isoband.f90
 # Object and module directory:
 OBJDIR = OBJ
 OBJS := $(FFILES:%.f90=$(OBJDIR)/%.o)

@@ -51,6 +51,9 @@ program main_post
     case ("--extract-slice")
         call post_extract_slice(params)
 
+    case ("--isoband")
+        call post_isoband(params)
+
     case ("--evaluate-wavelet-thresholding")
         call post_evaluate_thresholding(params)
 
@@ -198,6 +201,7 @@ program main_post
         if (params%rank==0) then
             write(*, '(A)') "Available Postprocessing tools are:"
             write(*, '(A)') "--sparse-to-dense"
+            write(*, '(A)') "--isoband"
             write(*, '(A)') "--dense-to-sparse"
             write(*, '(A)') "--mean"
             write(*, '(A)') "--vorticity"
