@@ -515,7 +515,7 @@ program main
             endif
             write(*, '("RUN: it=",i7)', advance='no') iteration
             write(*, '(" time=",f16.9, " t_wall=",es10.3)', advance='no') time, t2
-            write(*, '(" Nb=(",i6,"/",i6,")")', advance='no') Nblocks_rhs, Nblocks
+            write(*, '(" Nb=(",i8,"/",i8,")")', advance='no') Nblocks_rhs, Nblocks
             write(*, '(" J=(",i2,":",i2,"/",i2,":",i2, ")")', advance='no') Jmin1, Jmax1, minActiveLevel_tree(tree_ID_flow), maxActiveLevel_tree(tree_ID_flow)
             ! the goofy factor (1.0+1.0/(2**params%dim)) is to take into account that if we have this many blocks at the RHS level,
             ! we still need a few more for the full tree transform (the virtual nodes which are not leafs) 1.25 in 2D and 1.125 in 3D

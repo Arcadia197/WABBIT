@@ -60,7 +60,7 @@ subroutine createEquidistantGrid_tree( params, hvy_block, Jmin, verbosity, tree_
 
     if ( (params%rank == 0) .and. verbosity ) then
         write(*,'(A)') "EQUI: initializing an equidistant grid..."
-        write(*,'("EQUI: Jmin=",i2," Nblocks=",i6," (on all cpus)")') Jmin, num_blocks
+        write(*,'("EQUI: Jmin=",i2," Nblocks=",i8," (on all cpus)")') Jmin, num_blocks
         write(*,'("EQUI: On this level, we have (",i3," x ",i3," x ",i3,") Blocks")') nxyz(1), nxyz(2), nxyz(3)
         write(*,'("EQUI: Blocks have indices (",i0,"-",i0,", ",i0,"-",i0,", ",i0,"-",i0,")")') nxyz_start(1), nxyz_end(1), nxyz_start(2), nxyz_end(2), nxyz_start(3), nxyz_end(3)
         write(*,'("EQUI: tree_ID=",i2)') tree_ID

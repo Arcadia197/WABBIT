@@ -185,7 +185,7 @@ subroutine adaption_test(params)
 
       ! give some output
       if (rank == 0) then
-        write(write_statement, '(A, i0, A)') '(A, es10.2, A, ', params%n_eqn, '(es10.2, 1x), A, i6, A, f6.1, A, f5.1, A, i2, A, i2, A)'
+        write(write_statement, '(A, i0, A)') '(A, es10.2, A, ', params%n_eqn, '(es10.2, 1x), A, i8, A, f6.1, A, f5.1, A, i2, A, i2, A)'
         write(*,write_statement) "Field adapted to eps=", params%eps, " rel err=", norm_tmp / norm, " Nblocks=", lgt_n_tmp, &
                 " Nb_adapt/Nb_dense=", 100.0*dble(lgt_n_tmp)/dble( (2**params%Jmax)**params%dim ), &
                 "% Nb_adapt/Nb_input=", 100.0*dble(lgt_n_tmp)/dble(lgt_n(tree_ID_input)), "% [Jmin,Jmax]=[", Jmin, ',', Jmax, "]"
@@ -202,7 +202,7 @@ subroutine adaption_test(params)
       open(14,file=file_out, status='replace')
       write(14,'("eps", 1x, " L2error", 1x ,"Nb blocks", 1x , "Nb_adapt/Nb_input")')
       do i = 1, n_eps
-        write(14,FMT='(A," ",es15.8," ",i7," ",es10.3)') &
+        write(14,FMT='(A," ",es15.8," ",i8," ",es10.3)') &
         trim(adjustl(eps_str_list(i))),error(i),Nb_adapt(i), 1.0_rk*dble(Nb_adapt(i))/dble(lgt_n(tree_ID_input))
       enddo
       close(14)
@@ -229,7 +229,7 @@ subroutine adaption_test(params)
 
       ! give some output
       if (rank == 0) then
-        write(write_statement, '(A)') '(A, es10.2, A, i6, A, f6.1, A, f5.1, A, i2, A, i2, A)'
+        write(write_statement, '(A)') '(A, es10.2, A, i8, A, f6.1, A, f5.1, A, i2, A, i2, A)'
         write(*,write_statement) "Field adapted to eps=", params%eps," Nblocks=", lgt_n_tmp,&
                 " Nb_adapt/Nb_dense=", 100.0*dble(lgt_n_tmp)/dble( (2**params%Jmax)**params%dim ), &
                 "% Nb_adapt/Nb_input=", 100.0*dble(lgt_n_tmp)/dble(lgt_n(tree_ID_input)), "% [Jmin,Jmax]=[", Jmin, ',', Jmax, "]"

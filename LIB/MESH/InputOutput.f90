@@ -113,7 +113,7 @@ subroutine saveHDF5_tree(fname, time, iteration, dF, params, hvy_block, tree_ID,
         sparsity_Jcurrent = dble(lgt_n(tree_ID)) / dble(2**maxActiveLevel_tree(tree_ID))**dim
         sparsity_Jmax = dble(lgt_n(tree_ID)) / dble(2**params%Jmax)**dim
 
-        write(*,'("IO: saving HDF5 file t=", f15.8," file = ",A," J=(",i2," | ",i2,")", " Nblocks=",i7," sparsity=(",f5.1,"% / ",f5.1,"%)")') &
+        write(*,'("IO: saving HDF5 file t=", f15.8," file = ",A," J=(",i2," | ",i2,")", " Nblocks=",i8," sparsity=(",f5.1,"% / ",f5.1,"%)")') &
         time, trim(adjustl(fname)), Jmin_active, Jmax_active, lgt_n(tree_ID), 100.0*sparsity_Jcurrent, 100.0*sparsity_Jmax
     endif
 

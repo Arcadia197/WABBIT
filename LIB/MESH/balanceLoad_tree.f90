@@ -1,7 +1,7 @@
 !> \image html balancing.svg "Load balancing" width=400
 ! ********************************************************************************************
 subroutine balanceLoad_tree( params, hvy_block, tree_ID, balanceMode, balance_ref, balance_level, &
-                             balance_name, time, hvy_tmp, Jmin_set, full_tree_grid )
+                             balance_name, time, hvy_tmp, Jmin_set, full_tree_grid, allow_incomplete_tree )
     ! it is not technically required to include the module here, but for VS code it reduces the number of wrong "errors"
     use module_params
     
@@ -33,6 +33,8 @@ subroutine balanceLoad_tree( params, hvy_block, tree_ID, balanceMode, balance_re
     integer(kind=ik), intent(in), optional :: Jmin_set
     !> full tree grid flag, needs to be set to true if balancing is done on a full tree grid instead of a leaf-only grid
     logical, intent(in), optional :: full_tree_grid
+    !> blocks may be missing, passed to the neighbor search after balancing (see find_neighbor), default .false.
+    logical, intent(in), optional :: allow_incomplete_tree
     !=============================================================================
 
     integer(kind=ik)  :: rank, mpirank_shouldBe, mpirank_currently, ierr, number_procs, &
@@ -285,7 +287,8 @@ subroutine balanceLoad_tree( params, hvy_block, tree_ID, balanceMode, balance_re
     call block_xfer( params, sfc_com_list(1:3, 1:com_i), com_i, hvy_block, msg="balanceLoad_tree", hvy_tmp=hvy_tmp )
 
     ! the block xfer changes the light data, and afterwards active lists are outdated.
-    call updateMetadata_tree(params, tree_ID, search_overlapping=full_tree_grid_apply, Jmin_set=Jmin_set_apply)
+    call updateMetadata_tree(params, tree_ID, search_overlapping=full_tree_grid_apply, Jmin_set=Jmin_set_apply, &
+        allow_incomplete_tree=allow_incomplete_tree)
 
     ! development output, gather information on rank 0 and print to file
     ! reuse blocksPerRank_balanced for this

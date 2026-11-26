@@ -116,7 +116,7 @@ subroutine unit_test_Sync( params, hvy_block, hvy_work, hvy_tmp, tree_ID, abort_
     fail_normal = 0
 
     if (rank == 0) then
-        write(*,'("UNIT TEST: testing Bs=",i4," x ",i4," x ",i4," blocks-per-mpirank=",i5)')  Bs(1),Bs(2),Bs(3), params%number_blocks
+        write(*,'("UNIT TEST: testing Bs=",i4," x ",i4," x ",i4," blocks-per-mpirank=",i8)')  Bs(1),Bs(2),Bs(3), params%number_blocks
     end if
 
     !---------------------------------------------------------------------------

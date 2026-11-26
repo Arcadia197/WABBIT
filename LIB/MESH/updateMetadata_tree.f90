@@ -9,7 +9,7 @@
 ! NOTE: we require the light data lgt_block to be synchronized BEFORE calling this routine.
 !       No synchronization step is required afterwards.
 !
-subroutine updateMetadata_tree(params, tree_ID, update_lists, update_neighbors, update_family, search_overlapping, Jmin_set, Jmax_set, verbose_check)
+subroutine updateMetadata_tree(params, tree_ID, update_lists, update_neighbors, update_family, search_overlapping, Jmin_set, Jmax_set, verbose_check, allow_incomplete_tree)
     implicit none
 
     type (type_params), intent(in) :: params              !< good ol' params
@@ -20,6 +20,7 @@ subroutine updateMetadata_tree(params, tree_ID, update_lists, update_neighbors, 
     logical, optional, intent(in)  :: search_overlapping  !< for CVS multiple neighbors can coexist, so we search all of them
     integer(kind=ik), intent(in), optional :: Jmin_set, Jmax_set !< Jmin and Jmax for family update
     logical, optional, intent(in)  :: verbose_check       !< Output verbose flag
+    logical, optional, intent(in)  :: allow_incomplete_tree !< blocks may be missing, no error then (see find_neighbor), default .false.
 
     integer(kind=ik) :: k_b, lgt_ID, Jmin, Jmax
     real(kind=rk) :: t_full, t_part
@@ -62,7 +63,8 @@ subroutine updateMetadata_tree(params, tree_ID, update_lists, update_neighbors, 
 
     if (u_n) then
         t_part = MPI_wtime()
-        call updateNeighbors_tree(params, tree_ID, search_overlapping=searchOverlapping, verbose_check=verbose_check)
+        call updateNeighbors_tree(params, tree_ID, search_overlapping=searchOverlapping, verbose_check=verbose_check, &
+            allow_incomplete_tree=allow_incomplete_tree)
         call toc( "updateMetadata_tree (neighbors)", 57, MPI_wtime()-t_part )
     endif
 

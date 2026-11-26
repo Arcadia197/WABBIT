@@ -15,7 +15,7 @@
 !> 41-48 : Y-Z edge (2--, 2+-, 2-+, 2++)
 !> 49-56 : corners (---, +--, -+-, ++-, --+, +-+, -++, +++)
 ! ********************************************************************************************
-subroutine find_neighbor(params, hvyID_block, lgtID_block, dir, error, n_domain, search_overlapping, verbose)
+subroutine find_neighbor(params, hvyID_block, lgtID_block, dir, error, n_domain, search_overlapping, verbose, allow_incomplete_tree)
 
     implicit none
     type (type_params), intent(in)      :: params                   !< user defined parameter structure
@@ -30,6 +30,10 @@ subroutine find_neighbor(params, hvyID_block, lgtID_block, dir, error, n_domain,
     integer(kind=2), intent(in)         :: n_domain(1:3)
     logical, intent(in)                 :: search_overlapping  !< for CVS multiple neighbors can coexist, so we search all of them
     logical, intent(in), optional       :: verbose  ! no matter the value, if it is present we print additional output
+    !> .true.: the grid may be incomplete (blocks missing, e.g. post_isoband): all blocks present are found and nothing is flagged
+    !! as an error. Default .false.: the grid is assumed to be complete.
+    logical, intent(in), optional       :: allow_incomplete_tree
+    logical                             :: allowIncomplete
     
     integer(kind=ik)                    :: neighborDirCode_sameLevel
     integer(kind=ik)                    :: neighborDirCode_coarserLevel, tcFinerAppendDigit(4)
@@ -45,6 +49,9 @@ subroutine find_neighbor(params, hvyID_block, lgtID_block, dir, error, n_domain,
     ! instead of only where n_domain flags an actual (cropped) domain edge. Flip to .true. to A/B the cost
     ! of the slice-aware neighbor search against the ripple-carry adjacent_wrapper_b fast path.
     logical, parameter                  :: FORCE_SLICE_NEIGHBOR_SEARCH = .false.
+
+    allowIncomplete = .false.
+    if (present(allow_incomplete_tree)) allowIncomplete = allow_incomplete_tree
 
     level      = lgt_block( lgtID_block, IDX_MESH_LVL )
     tree_ID    = lgt_block( lgtID_block, IDX_TREE_ID )
@@ -178,12 +185,17 @@ subroutine find_neighbor(params, hvyID_block, lgtID_block, dir, error, n_domain,
 
             if (exists) then
                 hvy_neighbor( hvyID_block, neighborDirCode_sameLevel + i_dig-1  + 2*56) = lgtID_neighbor
-            else
-                exit  ! no need to serch for other ones if one already is not found
+            elseif (.not. allowIncomplete) then
+                ! For complete trees: If one fine neighbor is not there, all of them will miss, so we can exit
+                ! For incomplete trees: we must check all other blocks too, because only one could be absent
+                exit
             endif
 
             ! we can only return here if we found all blocks
-            if (.not. search_overlapping .and. i_dig == dir_free) return
+            if (.not. search_overlapping .and. i_dig == dir_free) then
+                ! On an incomplete tree we get here also with finer blocks missing: if none exists, the coarser level must still be searched.
+                if (.not. allowIncomplete .or. any(hvy_neighbor(hvyID_block, neighborDirCode_sameLevel+2*56:neighborDirCode_sameLevel+2*56+dir_free-1) /= -1)) return
+            endif
         end do
     endif
 
@@ -211,9 +223,9 @@ subroutine find_neighbor(params, hvyID_block, lgtID_block, dir, error, n_domain,
 
     ! we did not find a neighbor. that may be a bad grid error, or simply, there is none
     ! we have to find a neighbor for faces, edges and corners might have no neighbors if a coarser block is also at a face
-    if (count(dir_dim == 0) == 2 .and. .not. exists .and. .not. search_overlapping&
+    if (count(dir_dim == 0) == 2 .and. .not. exists .and. .not. search_overlapping .and. .not. allowIncomplete&
         .and. ( ALL(params%periodic_BC) .or. maxval(abs(n_domain))==0)) then
-        write(*, '("Rank: ", i0, ", found no neighbor in direction: ", i03, ", lgtID-", i6, " lvl-", i2, " Tree-", i3, " TC-", i21, "-", b64.64)') &
+        write(*, '("Rank: ", i0, ", found no neighbor in direction: ", i03, ", lgtID-", i8, " lvl-", i2, " Tree-", i3, " TC-", i21, "-", b64.64)') &
             params%rank, dir, lgtID_block, level, tree_ID, tcb_Block, tcb_Block
         error = .true.
     endif

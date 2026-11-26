@@ -184,7 +184,7 @@ subroutine post_create_grid(params)
     !-----------------------------------------------------------------------------------------------------
     if (params%rank == 0) then
         write(*,*) "--------------------------------------------------------------------------------"
-        write(*,'("Saving grid with ",i7," active blocks to file: ", A)') lgt_n(tree_ID), trim(adjustl(fname_out))
+        write(*,'("Saving grid with ",i8," active blocks to file: ", A)') lgt_n(tree_ID), trim(adjustl(fname_out))
     endif
 
     ! Initialize block data to zero (or some simple pattern)

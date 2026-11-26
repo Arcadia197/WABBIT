@@ -84,7 +84,7 @@ subroutine setInitialCondition_tree(params, hvy_block, tree_ID, adapt, time, ite
 
             iter = iter + 1
             if (params%rank == 0) then
-                write(*,'(" did ",i2," mesh adaptation for the initial condition. Nblocks=",i6, " Jmin=",i2, " Jmax=",i2)') &
+                write(*,'(" did ",i2," mesh adaptation for the initial condition. Nblocks=",i8, " Jmin=",i2, " Jmax=",i2)') &
                 iter, lgt_n(tree_ID), &
                 minActiveLevel_tree(tree_ID), &
                 maxActiveLevel_tree(tree_ID)
@@ -111,7 +111,7 @@ subroutine setInitialCondition_tree(params, hvy_block, tree_ID, adapt, time, ite
 
                 if (params%rank == 0) then
                     write(*,'(" did ",i2," refinement stage (beyond what is required for the &
-                    &prescribed precision eps) Nblocks=",i6, " Jmin=",i2, " Jmax=",i2)') k, lgt_n(tree_ID), &
+                    &prescribed precision eps) Nblocks=",i8, " Jmin=",i2, " Jmax=",i2)') k, lgt_n(tree_ID), &
                     minActiveLevel_tree(tree_ID),&
                     maxActiveLevel_tree(tree_ID)
                 endif
@@ -196,7 +196,7 @@ subroutine setInitialCondition_tree(params, hvy_block, tree_ID, adapt, time, ite
 
                     iter = iter + 1
                     if (params%rank == 0) then
-                        write(*,'("INIT: did ",i2," mesh adaptation for the initial condition. Nblocks=",i7, " Jmin=",i2, " Jmax=",i2)') iter, lgt_n(tree_ID), &
+                        write(*,'("INIT: did ",i2," mesh adaptation for the initial condition. Nblocks=",i8, " Jmin=",i2, " Jmax=",i2)') iter, lgt_n(tree_ID), &
                         minActiveLevel_tree(tree_ID), &
                         maxActiveLevel_tree(tree_ID)
                     endif
@@ -232,7 +232,7 @@ subroutine setInitialCondition_tree(params, hvy_block, tree_ID, adapt, time, ite
 
                     if (params%rank == 0) then
                         write(*,'(" did ",i2," refinement stage (beyond what is required for the &
-                        &prescribed precision eps) Nblocks=",i6, " Jmin=",i2, " Jmax=",i2)') k, lgt_n(tree_ID), &
+                        &prescribed precision eps) Nblocks=",i8, " Jmin=",i2, " Jmax=",i2)') k, lgt_n(tree_ID), &
                         minActiveLevel_tree(tree_ID),&
                         maxActiveLevel_tree(tree_ID)
                     endif
@@ -293,7 +293,7 @@ subroutine setInitialCondition_tree(params, hvy_block, tree_ID, adapt, time, ite
 
     ! footer...and done!
     if (params%rank == 0) then
-        write(*,'("Resulting grid for initial condition: Nblocks=",i6, " Jmin=",i2, " Jmax=",i2)') lgt_n(tree_ID), &
+        write(*,'("Resulting grid for initial condition: Nblocks=",i8, " Jmin=",i2, " Jmax=",i2)') lgt_n(tree_ID), &
         minActiveLevel_tree(tree_ID), &
         maxActiveLevel_tree(tree_ID)
         write(*,'("Initial grid and initial condition terminated.")')

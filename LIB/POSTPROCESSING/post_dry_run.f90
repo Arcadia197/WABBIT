@@ -209,7 +209,7 @@ subroutine post_dry_run(params)
 
 
             if (params%rank==0) then
-                write(*,'("Starting mask generation. Now: Jmax=",i2, " Nb=",i7," time=",g12.4)') &
+                write(*,'("Starting mask generation. Now: Jmax=",i2, " Nb=",i8," time=",g12.4)') &
                 maxActiveLevel_tree(tree_ID_flow), lgt_n(tree_ID_flow), time
             endif
 
@@ -251,8 +251,8 @@ subroutine post_dry_run(params)
                 Jnow = maxActiveLevel_tree(tree_ID_flow)
 
                 if (params%rank==0) then
-                    write(*,'("Did iteration ", i0," for mask generation. Mask computed on ",i6," blocks.&
-                    & After coarsening: Jmax=",i2, " Nb=",i7)') iteration, Nmask, Jnow, lgt_n(tree_ID_flow)
+                    write(*,'("Did iteration ", i0," for mask generation. Mask computed on ",i8," blocks.&
+                    & After coarsening: Jmax=",i2, " Nb=",i8)') iteration, Nmask, Jnow, lgt_n(tree_ID_flow)
                 endif
 
                 ! We're done once the mask is created on the final level. Relevant only if the start grid is not

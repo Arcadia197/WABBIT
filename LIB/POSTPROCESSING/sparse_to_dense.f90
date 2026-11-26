@@ -165,14 +165,14 @@ subroutine sparse_to_dense(params)
 
     if (params%rank==0) then
         write(*,'("Data dimension: ",i1,"D")') params%dim
-        write(*,'("File contains Nb=",i6," blocks of size Bs=",i4," x ",i4," x ",i4)') lgt_n(tree_ID), Bs(1),Bs(2),Bs(3)
+        write(*,'("File contains Nb=",i8," blocks of size Bs=",i4," x ",i4," x ",i4)') lgt_n(tree_ID), Bs(1),Bs(2),Bs(3)
         write(*,'("Domain size is ",3(g12.4,1x))') domain
         write(*,'("Time=",g12.4," it=",i9)') time, iteration
         write(*,'("Length of treecodes in file=",i3," in memory=",i3)') tc_length, params%Jmax
         write(*,'("   NCPU=",i6)') params%number_procs
-        write(*,'("File   Nb=",i6," blocks")') lgt_n(tree_ID)
-        write(*,'("Memory Nb=",i6)') params%number_blocks
-        write(*,'("Dense  Nb=",i6)') number_dense_blocks
+        write(*,'("File   Nb=",i8," blocks")') lgt_n(tree_ID)
+        write(*,'("Memory Nb=",i8)') params%number_blocks
+        write(*,'("Dense  Nb=",i8)') number_dense_blocks
     endif
 
     ! allocate data

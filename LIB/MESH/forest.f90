@@ -22,7 +22,7 @@ subroutine prune_tree( params, hvy_block, tree_ID, prune_val)
     prune_eps = 1.0e-12_rk
     if (present(prune_val)) prune_val_now = prune_val
 
-    if (rank==0) write(*,'("Tree-pruning for value ",es10.2,", before Nb=",i7)') prune_val_now, lgt_n(tree_ID)
+    if (rank==0) write(*,'("Tree-pruning for value ",es10.2,", before Nb=",i8)') prune_val_now, lgt_n(tree_ID)
 
     do k = 1, hvy_n(tree_ID)
         hvy_id = hvy_active(k, tree_ID)
@@ -40,7 +40,7 @@ subroutine prune_tree( params, hvy_block, tree_ID, prune_val)
     call createActiveSortedLists_forest(params)
     ! do not call updateNeighbors_tree on the pruned tree..
 
-    if (rank==0) write(*,'("Tree-pruning for value ",es10.2,", pruned to Nb=",i7)') prune_val_now, lgt_n(tree_ID)
+    if (rank==0) write(*,'("Tree-pruning for value ",es10.2,", pruned to Nb=",i8)') prune_val_now, lgt_n(tree_ID)
 end subroutine
 
 !---------------------------------------------------------------------------------
@@ -591,7 +591,7 @@ subroutine coarse_tree_2_reference_mesh(params, lgt_block_ref, lgt_active_ref, l
 
     ! init full grid structure on the actual tree
     call init_full_tree(params, tree_ID, set_ref=-1, verbose_check=.false.)
-    if (params%rank==0 .and. verbose) write(*,'("coarse_tree_2_reference_mesh : init_full_tree completed, size Nb=",i7)') lgt_n(tree_ID)
+    if (params%rank==0 .and. verbose) write(*,'("coarse_tree_2_reference_mesh : init_full_tree completed, size Nb=",i8)') lgt_n(tree_ID)
 
     ! init all ref stats to -1
     do k1 = 1, lgt_n(tree_ID)
@@ -744,7 +744,7 @@ subroutine refine_tree_2_reference_mesh(params, lgt_block_ref, lgt_active_ref, l
         
     end do
 
-    if (params%rank==0 .and. verbose) write(*,'("refine_tree_2_reference_mesh : refinement completed, size Nb=",i7)') lgt_n(tree_ID)
+    if (params%rank==0 .and. verbose) write(*,'("refine_tree_2_reference_mesh : refinement completed, size Nb=",i8)') lgt_n(tree_ID)
 
     ! remove full tree
     if (refCanBeCoarser) call prune_fulltree2leafs(params, tree_ID)

@@ -3,13 +3,14 @@
 !!            - params struct
 !! output:    - neighbor list array
 ! ********************************************************************************************
-subroutine updateNeighbors_tree(params, tree_ID, search_overlapping, verbose_check)
+subroutine updateNeighbors_tree(params, tree_ID, search_overlapping, verbose_check, allow_incomplete_tree)
 
     implicit none
     type (type_params), intent(in)      :: params               !< user defined parameter structure
     integer(kind=ik), intent(in)        :: tree_ID
     logical, intent(in)                 :: search_overlapping   !< for CVS multiple neighbors can coexist, so we search all of them
     logical, optional, intent(in)  :: verbose_check       !< Output verbose flag
+    logical, optional, intent(in)  :: allow_incomplete_tree !< blocks may be missing, no error then (see find_neighbor), default .false.
 
 
     logical                             :: error = .false.
@@ -36,37 +37,37 @@ subroutine updateNeighbors_tree(params, tree_ID, search_overlapping, verbose_che
         !> 0 -> no direction (but finer neighbors can vary in + and - and coarser neighbors have one configuration of those two) 
 
         ! faces, 2D edges
-        call find_neighbor(params, hvy_ID, lgt_ID, 900, error, n_domain, search_overlapping)  ! -x
-        call find_neighbor(params, hvy_ID, lgt_ID, 100, error, n_domain, search_overlapping)  ! +x
-        call find_neighbor(params, hvy_ID, lgt_ID, 090, error, n_domain, search_overlapping)  ! -y
-        call find_neighbor(params, hvy_ID, lgt_ID, 010, error, n_domain, search_overlapping)  ! +y
+        call find_neighbor(params, hvy_ID, lgt_ID, 900, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x
+        call find_neighbor(params, hvy_ID, lgt_ID, 100, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x
+        call find_neighbor(params, hvy_ID, lgt_ID, 090, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -y
+        call find_neighbor(params, hvy_ID, lgt_ID, 010, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +y
         if (params%dim == 3) then
-            call find_neighbor(params, hvy_ID, lgt_ID, 009, error, n_domain, search_overlapping)  ! -z
-            call find_neighbor(params, hvy_ID, lgt_ID, 001, error, n_domain, search_overlapping)  ! +z
+            call find_neighbor(params, hvy_ID, lgt_ID, 009, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -z
+            call find_neighbor(params, hvy_ID, lgt_ID, 001, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +z
         endif
         ! edges, 2D corners
-        call find_neighbor(params, hvy_ID, lgt_ID, 990, error, n_domain, search_overlapping)  ! -x-y
-        call find_neighbor(params, hvy_ID, lgt_ID, 910, error, n_domain, search_overlapping)  ! -x+y
-        call find_neighbor(params, hvy_ID, lgt_ID, 190, error, n_domain, search_overlapping)  ! +x-y
-        call find_neighbor(params, hvy_ID, lgt_ID, 110, error, n_domain, search_overlapping)  ! +x+x
+        call find_neighbor(params, hvy_ID, lgt_ID, 990, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x-y
+        call find_neighbor(params, hvy_ID, lgt_ID, 910, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x+y
+        call find_neighbor(params, hvy_ID, lgt_ID, 190, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x-y
+        call find_neighbor(params, hvy_ID, lgt_ID, 110, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x+x
         if (params%dim == 3) then
-            call find_neighbor(params, hvy_ID, lgt_ID, 909, error, n_domain, search_overlapping)  ! -x-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 901, error, n_domain, search_overlapping)  ! -x+z
-            call find_neighbor(params, hvy_ID, lgt_ID, 109, error, n_domain, search_overlapping)  ! +x-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 101, error, n_domain, search_overlapping)  ! +x+z
-            call find_neighbor(params, hvy_ID, lgt_ID, 099, error, n_domain, search_overlapping)  ! -y-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 091, error, n_domain, search_overlapping)  ! -y+z
-            call find_neighbor(params, hvy_ID, lgt_ID, 019, error, n_domain, search_overlapping)  ! +y-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 011, error, n_domain, search_overlapping)  ! +y+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 909, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 901, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 109, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 101, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 099, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -y-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 091, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -y+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 019, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +y-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 011, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +y+z
             ! ecorners
-            call find_neighbor(params, hvy_ID, lgt_ID, 999, error, n_domain, search_overlapping)  ! -x-y-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 199, error, n_domain, search_overlapping)  ! +x-y-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 919, error, n_domain, search_overlapping)  ! -x+y-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 119, error, n_domain, search_overlapping)  ! +x+y-z
-            call find_neighbor(params, hvy_ID, lgt_ID, 991, error, n_domain, search_overlapping)  ! -x-y+z
-            call find_neighbor(params, hvy_ID, lgt_ID, 191, error, n_domain, search_overlapping)  ! +x-y+z
-            call find_neighbor(params, hvy_ID, lgt_ID, 911, error, n_domain, search_overlapping)  ! -x+y+z
-            call find_neighbor(params, hvy_ID, lgt_ID, 111, error, n_domain, search_overlapping)  ! +x+y+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 999, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x-y-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 199, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x-y-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 919, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x+y-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 119, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x+y-z
+            call find_neighbor(params, hvy_ID, lgt_ID, 991, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x-y+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 191, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x-y+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 911, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! -x+y+z
+            call find_neighbor(params, hvy_ID, lgt_ID, 111, error, n_domain, search_overlapping, allow_incomplete_tree=allow_incomplete_tree)  ! +x+y+z
         endif
     end do
 

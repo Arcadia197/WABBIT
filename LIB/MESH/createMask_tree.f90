@@ -245,7 +245,7 @@ subroutine createTimeIndependentMask_tree(params, time, hvy_mask, hvy_tmp)
 
 
         if (params%rank==0) then
-            write(*,'("Did refinement for time-independent mask. Now: Jmax=",i2, " Nb=",i7," lgt_n=",(4(i6,1x)))') &
+            write(*,'("Did refinement for time-independent mask. Now: Jmax=",i2, " Nb=",i8," lgt_n=",(4(i8,1x)))') &
             maxActiveLevel_tree(tree_ID_mask), lgt_n(tree_ID_mask), lgt_n
         endif
 

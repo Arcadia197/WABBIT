@@ -142,7 +142,7 @@ subroutine post_evaluate_thresholding(params)
         do k = 1, lgt_n(tree_ID)
             lgtID = lgt_active(k, tree_ID)
             call lgt2hvy(hvyID, lgtID, params%rank, params%number_blocks)
-            write(*,'(i6,1x,i2,1x,i2,4x)') lgtID,  lgt_block( lgtID, IDX_MESH_LVL), lgt_block( lgtID, IDX_REFINE_STS )
+            write(*,'(i8,1x,i2,1x,i2,4x)') lgtID,  lgt_block( lgtID, IDX_MESH_LVL), lgt_block( lgtID, IDX_REFINE_STS )
         enddo
     endif
 

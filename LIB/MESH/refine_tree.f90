@@ -198,10 +198,10 @@ subroutine check_oom(params, tree_id, error_OOM, check_full_tree, check_ref)
     ! oh-oh case.
     if ( hvy_n_afterRefinement > params%number_blocks ) then
         if (check_ref) then
-            write(*,'("On rank:",i5," hvy_n=",i5," will refine to ",i5," but limit is ",i5)') &
+            write(*,'("On rank:",i5," hvy_n=",i8," will refine to ",i8," but limit is ",i8)') &
             params%rank, hvy_n(tree_ID), hvy_n_afterRefinement, params%number_blocks
         elseif (checkFullTree) then
-            write(*,'("On rank:",i5," hvy_n=",i5," will create full tree with ",i5," blocks but limit is ",i5)') &
+            write(*,'("On rank:",i5," hvy_n=",i8," will create full tree with ",i8," blocks but limit is ",i8)') &
             params%rank, hvy_n(tree_ID), hvy_n_afterRefinement, params%number_blocks
         endif
         ! return the error. in simulations, this causes us to jump to backup saving. in postprocessing,

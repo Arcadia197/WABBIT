@@ -578,7 +578,7 @@ contains
             write(*,*) "WABBIT POD."
             write(*,*) "Snapshot matrix X build from:"
             do i = 1, N_snapshots
-                write(*, '("Snapshot=",i3 , " it=",i7,1x," time=",f16.9,1x," Nblocks=", i6," sparsity=(",f5.1,"% / ",f3.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
+                write(*, '("Snapshot=",i3 , " it=",i7,1x," time=",f16.9,1x," Nblocks=", i8," sparsity=(",f5.1,"% / ",f3.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
                 i, iteration(i), time(i), lgt_n(i), &
                 100.0*dble(lgt_n(i))/dble( (2**maxActiveLevel_tree(i))**params%dim ), &
                 100.0*dble(lgt_n(i))/dble( (2**params%Jmax)**params%dim ), &
@@ -598,7 +598,7 @@ contains
             write(*,'("[Jmin,Jmax] =[",i2,",",i2,"]")')params%Jmin, params%Jmax
             write(*,'("Nblocks Available from Memory =",i9)') params%number_blocks
             write(*,'("Nblocks (if all trees dense)=",i9)') number_dense_blocks
-            write(*,'("Nblocks used (sparse)=",i6)') sum(lgt_n(1:tree_n))
+            write(*,'("Nblocks used (sparse)=",i8)') sum(lgt_n(1:tree_n))
             write(*,'("Predictor=",A)') params%order_predictor
             write(*,'("wavelet=",A)') params%wavelet
             write(*,'("Number ghosts=",i2)') params%g
@@ -931,7 +931,7 @@ contains
             write(*,*) "WABBIT POD."
             write(*,*) "Snapshot matrix X build from:"
             do i = 1, N_snapshots
-                write(*, '("Snapshot=",i3 , " time=",f16.9,1x," Nblocks=", i6," sparsity=(",f5.1,"% / ",f5.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
+                write(*, '("Snapshot=",i3 , " time=",f16.9,1x," Nblocks=", i8," sparsity=(",f5.1,"% / ",f5.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
                 i, time(i), lgt_n(i), &
                 100.0*dble(lgt_n(i))/dble( (2**maxActiveLevel_tree(i))**params%dim ), &
                 100.0*dble(lgt_n(i))/dble( (2**params%Jmax)**params%dim ), &
@@ -951,9 +951,9 @@ contains
             write(*,'("NCPU=",i6)') params%number_procs
             write(*,'("Number Trees=",1x,i4)') fsize
             write(*,'("[Jmin,Jmax] =[",i2,",",i2,"]")')params%Jmin, params%Jmax
-            write(*,'("Nblocks Available from Memory =",i6)') params%number_blocks
-            write(*,'("Nblocks (if all trees dense)=",i6)') number_dense_blocks
-            write(*,'("Nblocks used (sparse)=",i6)') sum(lgt_n(1:tree_n))
+            write(*,'("Nblocks Available from Memory =",i8)') params%number_blocks
+            write(*,'("Nblocks (if all trees dense)=",i8)') number_dense_blocks
+            write(*,'("Nblocks used (sparse)=",i8)') sum(lgt_n(1:tree_n))
             write(*,'("Predictor=",A)') params%order_predictor
             write(*,'("wavelet=",A)') params%wavelet
             write(*,'("Number ghosts=",i2)') params%g
@@ -1389,7 +1389,7 @@ contains
                 write(*,*) "WABBIT POD-reconstruction."
                 write(*,*) "POD modes for reconstruction:"
                 do i = 1, N_Modes_used
-                    write(*, '("Mode=",i3, " Nblocks=", i6," sparsity=(",f5.1,"% / ",f3.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
+                    write(*, '("Mode=",i3, " Nblocks=", i8," sparsity=(",f5.1,"% / ",f3.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
                     mode_number(i), lgt_n(i), &
                     100.0*dble(lgt_n(i))/dble( (2**maxActiveLevel_tree( i ))**params%dim ), &
                     100.0*dble(lgt_n(i))/dble( (2**params%Jmax)**params%dim ), &
@@ -1407,9 +1407,9 @@ contains
                 write(*,'("NCPU=",i6)') params%number_procs
                 write(*,'("Number Trees=",1x,i4)') fsize
                 write(*,'("[Jmin,Jmax] =[",i2,",",i2,"]")')params%Jmin, params%Jmax
-                write(*,'("Nblocks Available from Memory =",i6)') params%number_blocks
-                write(*,'("Nblocks (if all trees dense)=",i6)') number_dense_blocks
-                write(*,'("Nblocks used (sparse)=",i6)') sum(lgt_n(1:tree_n))
+                write(*,'("Nblocks Available from Memory =",i8)') params%number_blocks
+                write(*,'("Nblocks (if all trees dense)=",i8)') number_dense_blocks
+                write(*,'("Nblocks used (sparse)=",i8)') sum(lgt_n(1:tree_n))
                 write(*,'("Predictor=",A)') params%order_predictor
                 write(*,'("block_distribution=",A)') params%block_distribution
                 write(*,'(80("─"))')
@@ -1820,7 +1820,7 @@ contains
                 write(*,*) "WABBIT POD."
                 write(*,*) "Snapshot matrix X build from:"
                 do i = 1, N_snapshots
-                    write(*, '("Snapshot=",i3 , " time=",f16.9,1x," Nblocks=", i6," sparsity=(",f5.1,"% / ",f5.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
+                    write(*, '("Snapshot=",i3 , " time=",f16.9,1x," Nblocks=", i8," sparsity=(",f5.1,"% / ",f5.1,"%) [Jmin,Jmax]=[",i2,",",i2,"]")')&
                     i, time(i), lgt_n(i), &
                     100.0*dble(lgt_n(i))/dble( (2**maxActiveLevel_tree( i ))**params%dim ), &
                     100.0*dble(lgt_n(i))/dble( (2**params%Jmax)**params%dim ), &
@@ -1840,9 +1840,9 @@ contains
                 write(*,'("NCPU=",i6)') params%number_procs
                 write(*,'("Number Trees=",1x,i4)') fsize
                 write(*,'("[Jmin,Jmax] =[",i2,",",i2,"]")')params%Jmin, params%Jmax
-                write(*,'("Nblocks Available from Memory =",i6)') params%number_blocks
-                write(*,'("Nblocks (if all trees dense)=",i6)') number_dense_blocks
-                write(*,'("Nblocks used (sparse)=",i6)') sum(lgt_n(1:tree_n))
+                write(*,'("Nblocks Available from Memory =",i8)') params%number_blocks
+                write(*,'("Nblocks (if all trees dense)=",i8)') number_dense_blocks
+                write(*,'("Nblocks used (sparse)=",i8)') sum(lgt_n(1:tree_n))
                 write(*,'("Predictor=",A)') params%order_predictor
                 write(*,'("wavelet=",A)') params%wavelet
                 write(*,'("Number ghosts=",i2)') params%g

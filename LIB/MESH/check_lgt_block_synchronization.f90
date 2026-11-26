@@ -38,7 +38,7 @@ subroutine check_lgt_block_synchronization( params )
             if ( maxval( abs(lgt_all2(:,k,l) - lgt_all2(1,k,l) ) ) > 0 .and. lgt_all2(1,k,1)/=-1) then
                 ! error case
                 write(*,'(80("!"))')
-                write(*, '("ERROR: lgt_block is not synchron, lgt_block id: ",i5," position: ", i5)') k, l
+                write(*, '("ERROR: lgt_block is not synchron, lgt_block id: ",i8," position: ", i5)') k, l
                 write(*,'(80("!"))')
                 do a =1, params%number_procs
                     write(*,'("rank=",i3,"  :  ",40(i2,1x))') a, lgt_all2(a,k,:)
@@ -110,7 +110,7 @@ subroutine write_neighbors(params, file, tree_ID)
 
     open(14, file=file, status='replace')
     do k = 1, size(tmp2,1)
-        write(14,'(178(i6,1x))') tmp2(k,:)
+        write(14,'(178(i8,1x))') tmp2(k,:)
     enddo
     close(14)
 end subroutine

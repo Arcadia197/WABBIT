@@ -219,7 +219,7 @@ subroutine allocate_forest(params, hvy_block, hvy_work, hvy_tmp, hvy_mask, neqn_
         write(*,'("INIT: mpisize=",i6)') params%number_procs
         write(*,'("INIT: nwork=",i6)') nwork
         write(*,'("INIT: forest_size=",i3)') params%forest_size
-        write(*,'("INIT: Bs(1)=",i7," Bs(2)=",i7," Bs(3)=",i7," blocks-per-rank=",i7," total blocks=", i7)') &
+        write(*,'("INIT: Bs(1)=",i7," Bs(2)=",i7," Bs(3)=",i7," blocks-per-rank=",i8," total blocks=", i8)') &
         Bs(1),Bs(2),Bs(3), params%number_blocks, params%number_blocks*params%number_procs
         write(*,'("INIT: allocate_forest: Allocating a ",i1,"D case.")') params%dim
     endif
@@ -380,8 +380,8 @@ subroutine allocate_forest(params, hvy_block, hvy_work, hvy_tmp, hvy_mask, neqn_
     ! Init all blocks as inactive
     lgt_block(:,:) = -1
     if (rank == 0) then
-        write(*,'("INIT: System is allocating heavy data for ",i7," blocks and ", i3, " fields" )') params%number_blocks, Neqn
-        write(*,'("INIT: System is allocating light data for ",i7," blocks" )') number_procs*params%number_blocks
+        write(*,'("INIT: System is allocating heavy data for ",i8," blocks and ", i3, " fields" )') params%number_blocks, Neqn
+        write(*,'("INIT: System is allocating light data for ",i8," blocks" )') number_procs*params%number_blocks
         write(*,'("INIT: Measured local (on 1 cpu) memory (hvy and lgt arrays, but no ghosts!):   ",g13.5," GB per rank")') memory_total
     end if
 

@@ -258,13 +258,13 @@ subroutine post_stl2dist(params)
             enddo
         enddo ! loop over blocks
 
-        write(*,'("rank=",i4," skipped ",i6," of its ",i6," blocks")') params%rank, skips, hvy_n(1)
+        write(*,'("rank=",i4," skipped ",i8," of its ",i8," blocks")') params%rank, skips, hvy_n(1)
 
         call MPI_barrier( WABBIT_COMM, mpicode)
 
 
         if (params%rank==0) then
-            write(*, '("Nb=",i6," Jmin=",i2," Jmax=",i2)') &
+            write(*, '("Nb=",i8," Jmin=",i2," Jmax=",i2)') &
             lgt_n(1), minActiveLevel_tree(1), &
             maxActiveLevel_tree(1)
         endif
