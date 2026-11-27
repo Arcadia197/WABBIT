@@ -63,18 +63,83 @@ module module_hdf5_wrapper
 contains
 
   !-----------------------------------------------------------------------------
-  ! open an hdf5 file, return handle file_id
+  ! name of the file a handle (file, dataset, ...) belongs to, for error messages
   !-----------------------------------------------------------------------------
-  subroutine open_file_hdf5(filename, file_id, ovrwrte)
+  function hdf5_filename(obj_id)
+    implicit none
+    integer(hid_t), intent(in) :: obj_id
+    character(len=1024) :: hdf5_filename
+    integer(size_t) :: name_len
+    integer :: error
+
+    hdf5_filename = ' '
+    call h5fget_name_f(obj_id, hdf5_filename, name_len, error)
+    if (error /= 0) hdf5_filename = '(unknown file name)'
+  end function hdf5_filename
+
+  !-----------------------------------------------------------------------------
+  ! abort if a HDF5 call failed (error /= 0). HDF5 does not stop the code by itself,
+  ! all following calls would just fail as well. Any rank may call this alone:
+  ! abort uses MPI_ABORT, which stops all ranks.
+  !-----------------------------------------------------------------------------
+  subroutine check_hdf5(error, file_id, what)
+    implicit none
+    integer, intent(in) :: error
+    integer(hid_t), intent(in) :: file_id
+    character(len=*), intent(in) :: what
+
+    if (error /= 0) then
+        call abort(261126, "ERROR: HDF5 failed: "//what//" | file: "//trim(hdf5_filename(file_id)))
+    endif
+  end subroutine check_hdf5
+
+  !-----------------------------------------------------------------------------
+  ! a missing attribute is replaced by an assumed or deduced value: print a warning on
+  ! rank 0, only once per file and attribute (the same file is often read several times).
+  ! Does nothing if warn_if_missing is absent or false.
+  !-----------------------------------------------------------------------------
+  subroutine warn_missing_attribute(file_id, dsetname, aname, value_used, warn_if_missing)
+    implicit none
+    integer(hid_t), intent(in) :: file_id
+    character(len=*), intent(in) :: dsetname, aname, value_used
+    logical, intent(in), optional :: warn_if_missing
+
+    character(len=1024+cshort), save :: warned(1:100) = ' '   ! if full, warnings may repeat
+    integer, save :: n_warned = 0
+    character(len=1024+cshort) :: key
+    integer :: rank, ierr
+
+    if (.not. present(warn_if_missing)) return
+    if (.not. warn_if_missing) return
+    call MPI_Comm_rank(WABBIT_COMM, rank, ierr)
+    if (rank /= 0) return
+
+    key = trim(hdf5_filename(file_id))//" "//aname
+    if (any(warned(1:n_warned) == key)) return
+    if (n_warned < size(warned)) then
+        n_warned = n_warned + 1
+        warned(n_warned) = key
+    endif
+
+    write(*,'(A)') "WARNING: attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"' is missing, using value "// &
+    trim(value_used)//" | file: "//trim(hdf5_filename(file_id))
+  end subroutine warn_missing_attribute
+
+  !-----------------------------------------------------------------------------
+  ! open an hdf5 file with parallel (MPI-IO) access, return handle file_id
+  !   overwrite=.true.  : to write. The file is created, an existing one is overwritten.
+  !                     If that is not possible, the code aborts.
+  !   overwrite=.false. : to read. The file is opened read-only and is never created;
+  !                     if it is missing or cannot be opened, the code aborts.
+  !-----------------------------------------------------------------------------
+  subroutine open_file_hdf5(filename, file_id, overwrite)
     implicit none
     integer(hid_t), intent(out) ::  file_id
     character(len=*), intent (in) :: filename
-    logical, intent(in) :: ovrwrte
+    logical, intent(in) :: overwrite
 
     integer(hid_t) :: plist_id
     integer  :: error
-    integer :: mpirank, mpicode
-    logical :: exist
     
     ! Initialize HDF5 library and Fortran interfaces.
     call h5open_f(error)
@@ -89,22 +154,22 @@ contains
     !---------------------------------------------------------------------------
     ! open the file
     !---------------------------------------------------------------------------
-    ! check if the file already exists
-    call MPI_Comm_rank(WABBIT_COMM, mpirank, mpicode)
-    if (mpirank == 0) then
-      inquire ( file=filename, exist=exist )
-    endif
-    call MPI_BCAST( exist, 1, MPI_LOGICAL, 0, WABBIT_COMM, mpicode )
-
-
-    if ((exist .eqv. .false. ) .or. (ovrwrte .eqv. .true.) ) then
-        ! file does not exist, create the file collectively
+    if (overwrite) then
+        ! create the file collectively, an existing file is overwritten
         call h5fcreate_f(trim(adjustl(filename)), H5F_ACC_TRUNC_F, file_id, error, access_prp = plist_id)
+        ! without a valid handle nothing is written, and an existing file keeps its old content
+        if (error /= 0) then
+            call abort(261126, "ERROR: cannot create/overwrite HDF5 file for writing (no write permission, missing &
+            &directory, disk full or quota?): "//trim(adjustl(filename)))
+        endif
     else
-        ! file does exist, open it. if the dataset we want to write exists already
-        ! it will be overwritten. however, if other datasets are present, they will not
-        ! be erased
-        call h5fopen_f(trim(adjustl(filename)), H5F_ACC_RDWR_F , file_id, error, access_prp = plist_id)
+        ! read only: the file on disk cannot be modified or created through this handle
+        call h5fopen_f(trim(adjustl(filename)), H5F_ACC_RDONLY_F, file_id, error, access_prp = plist_id)
+        ! checked on every rank: without a valid handle all following reads fail silently
+        if (error /= 0) then
+            call abort(261126, "ERROR: cannot open HDF5 file for reading (missing, no read permission or not a valid &
+            &HDF5 file): "//trim(adjustl(filename)))
+        endif
     endif
 
     ! this closes the property list plist_id (we'll re-use it)
@@ -112,26 +177,35 @@ contains
   end subroutine open_file_hdf5
 
   !-----------------------------------------------------------------------------
-  ! close a file handle.
+  ! close a file handle. Aborts if that fails: buffered data may then not be on disk.
   !-----------------------------------------------------------------------------
   subroutine close_file_hdf5(file_id)
     implicit none
     integer(hid_t),intent(inout) ::  file_id
 
     integer :: error
+    character(len=1024) :: fname
+
+    ! the name cannot be queried anymore after closing
+    fname = hdf5_filename(file_id)
     !!! Close dataspaces:
     call h5fclose_f(file_id, error) ! Close the file.
+    if (error /= 0) then
+        call abort(261126, "ERROR: HDF5 failed: close file, its content may be incomplete (disk full or quota?) &
+        &| file: "//trim(fname))
+    endif
     call h5close_f(error) ! Close Fortran interfaces and HDF5 library.
   end subroutine close_file_hdf5
 
   !-----------------------------------------------------------------------------
-  ! open an hdf5 file, return handle file_id
+  ! open an existing hdf5 file without MPI-IO, return handle file_id. Always
+  ! read-only (overwrite is not used); if the file cannot be opened, the code aborts.
   !-----------------------------------------------------------------------------
-  subroutine open_file_hdf5_serial(filename, file_id, ovrwrte)
+  subroutine open_file_hdf5_serial(filename, file_id, overwrite)
       implicit none
       integer(hid_t),intent(out) ::  file_id
       character(len=*), intent (in) :: filename
-      logical, intent(in) :: ovrwrte
+      logical, intent(in) :: overwrite
 
       integer(hid_t) :: plist_id
       integer :: error
@@ -140,7 +214,11 @@ contains
       ! Initialize HDF5 library and Fortran interfaces.
       call h5open_f(error)
 
-      call h5fopen_f(trim(adjustl(filename)), H5F_ACC_RDWR_F , file_id, error)
+      call h5fopen_f(trim(adjustl(filename)), H5F_ACC_RDONLY_F, file_id, error)
+      if (error /= 0) then
+          call abort(261126, "ERROR: cannot open HDF5 file for reading (missing, no read permission or not a valid &
+          &HDF5 file): "//trim(adjustl(filename)))
+      endif
 
   end subroutine open_file_hdf5_serial
 
@@ -300,7 +378,8 @@ contains
       write(*,'("Write_hdf5 error: You are trying to write to an existing dataset...this is not supported.")')
       call MPI_ABORT(WABBIT_COMM,4441,error)
     elseif (.not. exist .and. file_mode == "r") then
-      write(*,'("Read_hdf5 error: You are trying to read a dataset that does not exist: ", a)') dsetname
+      write(*,'("Read_hdf5 error: You are trying to read a dataset that does not exist: ", a, " | file: ", a)') &
+          dsetname, trim(hdf5_filename(file_id))
       call MPI_ABORT(WABBIT_COMM,4441,error)
     endif
 
@@ -323,6 +402,7 @@ contains
     elseif (file_mode == "w" .or. file_mode == "f") then
       ! create the dataset
       call h5dcreate_f(file_id, dsetname, file_precision, filespace, dset_id, error, plist_id)
+      call check_hdf5(error, file_id, "create dataset '"//trim(dsetname)//"'")
     
       call h5sclose_f(filespace, error)
       call h5dget_space_f(dset_id, filespace, error)
@@ -791,12 +871,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_INTEGER, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_int_dset_mpi_hdf5_1D
 
 
@@ -839,12 +921,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_INTEGER, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_int_dset_mpi_hdf5_2D
 
 
@@ -887,12 +971,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_INTEGER, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_int_dset_mpi_hdf5_3D
 
 
@@ -935,12 +1021,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_INTEGER, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_int_dset_mpi_hdf5_4D
 
 
@@ -983,12 +1071,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_STD_I64LE, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_long_dset_mpi_hdf5_1D
 
 
@@ -1031,12 +1121,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_DOUBLE, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_dble_dset_mpi_hdf5_1D
 
 
@@ -1079,12 +1171,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_DOUBLE, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_dble_dset_mpi_hdf5_2D
 
 
@@ -1127,12 +1221,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_DOUBLE, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_dble_dset_mpi_hdf5_3D
 
 
@@ -1175,12 +1271,14 @@ contains
     ! Write the dataset collectively, double precision in memory
     call h5dwrite_f(dset_id, H5T_NATIVE_DOUBLE, field, dims_local, &
     error, file_space_id = filespace, mem_space_id = memspace,xfer_prp = plist_id)
+    call check_hdf5(error, file_id, "write dataset '"//trim(dsetname)//"'")
 
     ! Make sure to close everythig properly (every create or open)
     call h5sclose_f(filespace, error)
     call h5sclose_f(memspace, error)
     call h5pclose_f(plist_id, error) ! Close properties
     call h5dclose_f(dset_id, error)  ! Close dataset
+    call check_hdf5(error, file_id, "close written dataset '"//trim(dsetname)//"'")
   end subroutine write_dble_dset_mpi_hdf5_4D
 
 
@@ -1212,11 +1310,14 @@ contains
       call h5screate_simple_f(1, dims, dspace_id, hdferr)
 
       call h5dcreate_f(file_id, dsetname, c_type, dspace_id, dset_id, hdferr)
+      call check_hdf5(hdferr, file_id, "create dataset '"//trim(dsetname)//"'")
 
       call h5dwrite_f(dset_id, c_type, data, dims, hdferr)
+      call check_hdf5(hdferr, file_id, "write dataset '"//trim(dsetname)//"'")
 
       call h5tclose_f(c_type, hdferr)
       call h5dclose_f(dset_id, hdferr)
+      call check_hdf5(hdferr, file_id, "close written dataset '"//trim(dsetname)//"'")
       call h5sclose_f(dspace_id, hdferr)
   end subroutine
 
@@ -1263,36 +1364,48 @@ contains
     integer(hid_t) :: dset_id  ! dataset identifier
     integer(hsize_t) :: adims(1)  ! Attribute dimension
     logical :: exists
+    character(len=cshort*2) :: what
 
     ! convert input data for the attribute to the precision required by the HDF library
     dim = size(attribute)
     adims = int(dim, kind=hsize_t)
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to write "//trim(what))
 
     ! check if attribute exists already
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence before writing "//trim(what))
 
     if (exists) then
       ! open attribute (it exists already)
       call h5aopen_f(dset_id, aname, attr_id, error)
+      call check_hdf5(error, file_id, "open to write "//trim(what))
       ! Get dataspace
       call h5aget_space_f(attr_id, aspace_id, error)
       ! Write the attribute data attribute to the attribute identifier attr_id.
       call h5awrite_f(attr_id, H5T_NATIVE_DOUBLE, attribute, adims, error)
+      call check_hdf5(error, file_id, "write "//trim(what))
     else
       ! Determine the dataspace identifier aspace_id
       call h5screate_simple_f(arank,adims,aspace_id,error)
       ! set attr_id, ie create an attribute attached to the object dset_id
       call h5acreate_f(dset_id,aname,H5T_NATIVE_DOUBLE,aspace_id,attr_id,error)
+      call check_hdf5(error, file_id, "create "//trim(what))
       ! Write the attribute data attribute to the attribute identifier attr_id.
       call h5awrite_f(attr_id,H5T_NATIVE_DOUBLE,attribute,adims,error)
+      call check_hdf5(error, file_id, "write "//trim(what))
     endif
 
     call h5aclose_f(attr_id,error) ! Close the attribute.
+    call check_hdf5(error, file_id, "close written "//trim(what))
     call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
     call h5dclose_f(dset_id,error)
+    call check_hdf5(error, file_id, "close dataset after writing "//trim(what))
 
   end subroutine write_attrib_dble
 
@@ -1323,37 +1436,49 @@ contains
     integer(hid_t) :: attr_id   ! Attribute identifier
     integer(hid_t) :: dset_id  ! dataset identifier
     logical :: exists
+    character(len=cshort*2) :: what
 
 
     ! convert input data for the attribute to the precision required by the HDF library
     dim = size(attribute)
     adims = int(dim, kind=hsize_t)
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to write "//trim(what))
 
     ! check if attribute exists already
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence before writing "//trim(what))
 
     if (exists) then
       ! open attribute (it exists already)
       call h5aopen_f(dset_id, aname, attr_id, error)
+      call check_hdf5(error, file_id, "open to write "//trim(what))
       ! Get dataspace
       call h5aget_space_f(attr_id, aspace_id, error)
       ! Write the attribute data attribute to the attribute identifier attr_id.
       call h5awrite_f(attr_id, H5T_NATIVE_INTEGER, attribute, adims, error)
+      call check_hdf5(error, file_id, "write "//trim(what))
     else
       ! Determine the dataspace identifier aspace_id
       call h5screate_simple_f(arank,adims,aspace_id,error)
       ! set attr_id, ie create an attribute attached to the object dset_id
       call h5acreate_f(dset_id,aname,H5T_NATIVE_INTEGER,aspace_id,attr_id,error)
+      call check_hdf5(error, file_id, "create "//trim(what))
       ! Write the attribute data attribute to the attribute identifier attr_id.
       call h5awrite_f(attr_id,H5T_NATIVE_INTEGER,attribute,adims,error)
+      call check_hdf5(error, file_id, "write "//trim(what))
     endif
 
     call h5aclose_f(attr_id,error) ! Close the attribute.
+    call check_hdf5(error, file_id, "close written "//trim(what))
     call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
     call h5dclose_f(dset_id,error)
+    call check_hdf5(error, file_id, "close dataset after writing "//trim(what))
 
   end subroutine write_attrib_int
 
@@ -1374,35 +1499,47 @@ contains
     integer(hid_t) :: attr_id   ! Attribute identifier
     integer(hid_t) :: dset_id  ! dataset identifier
     logical :: exists
+    character(len=cshort*2) :: what
 
 
     adims = 1
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to write "//trim(what))
 
     ! check if attribute exists already
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence before writing "//trim(what))
 
     if (exists) then
       ! open attribute (it exists already)
       call h5aopen_f(dset_id, aname, attr_id, error)
+      call check_hdf5(error, file_id, "open to write "//trim(what))
       ! Get dataspace
       call h5aget_space_f(attr_id, aspace_id, error)
       ! Write the attribute data attribute to the attribute identifier attr_id.
       call h5awrite_f(attr_id, H5T_FORTRAN_S1, attribute, adims, error)
+      call check_hdf5(error, file_id, "write "//trim(what))
     else
       ! Determine the dataspace identifier aspace_id
       call h5screate_simple_f(arank,adims,aspace_id,error)
       ! set attr_id, ie create an attribute attached to the object dset_id
       call h5acreate_f(dset_id,aname,H5T_FORTRAN_S1,aspace_id,attr_id,error)
+      call check_hdf5(error, file_id, "create "//trim(what))
       ! Write the attribute data attribute to the attribute identifier attr_id.
       call h5awrite_f(attr_id,H5T_FORTRAN_S1,attribute,adims,error)
+      call check_hdf5(error, file_id, "write "//trim(what))
     endif
 
     call h5aclose_f(attr_id,error) ! Close the attribute.
+    call check_hdf5(error, file_id, "close written "//trim(what))
     call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
     call h5dclose_f(dset_id,error)
+    call check_hdf5(error, file_id, "close dataset after writing "//trim(what))
 
   end subroutine write_attrib_str
 
@@ -1418,13 +1555,18 @@ contains
   !             assumed shaped arrays: it will try to read as many values as the size of the vectors
   ! OUTPUT:
   !   attribute the values read from file
+  ! An attribute is optional only if default_value is passed, which is then returned if
+  ! it is missing (with a warning if warn_if_missing=.true.). Otherwise it is required.
+  ! If it cannot be read, the code aborts.
   !-------------------------------------------------------------------------------
-  subroutine read_attrib_dble(file_id,dsetname,aname,attribute)
+  subroutine read_attrib_dble(file_id,dsetname,aname,attribute,default_value,warn_if_missing)
     implicit none
 
     integer(hid_t), intent(in)                  :: file_id
     character(len=*), intent (in)               :: dsetname, aname
     real(kind=rk), DIMENSION(:), intent (inout) :: attribute
+    real(kind=rk), DIMENSION(1:size(attribute)), intent (in), optional :: default_value
+    logical, intent(in), optional               :: warn_if_missing
 
     integer            :: dim
     integer            :: error  ! error flags
@@ -1433,41 +1575,58 @@ contains
     integer(hid_t)     :: dset_id  ! dataset identifier
     integer(hsize_t)   :: adims(1)  ! Attribute dimension
     logical            :: exists
+    character(len=cshort*2) :: what
+    character(len=cshort*2) :: value_used
 
     ! convert input data for the attribute to the precision required by the HDF library
     dim = size(attribute)
     adims = int(dim, kind=hsize_t)
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to read "//trim(what))
 
     ! check if attribute exists
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence of "//trim(what))
 
     if (exists) then
       ! open attribute
       call h5aopen_f(dset_id, aname, attr_id, error)
+      call check_hdf5(error, file_id, "open "//trim(what))
       ! Get dataspace for attribute
       call h5aget_space_f(attr_id, aspace_id, error)
       ! read attribute data
       call h5aread_f( attr_id, H5T_NATIVE_DOUBLE, attribute, adims, error)
+      call check_hdf5(error, file_id, "read "//trim(what))
       ! close attribute
       call h5aclose_f(attr_id,error) ! Close the attribute.
       call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
     else
-      attribute = 0.0_rk
+      if (present(default_value)) then
+          attribute = default_value
+          write(value_used, '(*(g0,:,1x))') attribute
+          call warn_missing_attribute(file_id, dsetname, aname, value_used, warn_if_missing)
+      else
+          call abort(261126, "ERROR: required " // trim(what) // " is missing | file: "//trim(hdf5_filename(file_id)))
+      endif
     endif
 
     call h5dclose_f(dset_id,error)
 
   end subroutine read_attrib_dble
 
-  subroutine read_attrib_dble2(file_id, dsetname, aname, attribute)
+  subroutine read_attrib_dble2(file_id, dsetname, aname, attribute, default_value, warn_if_missing)
     implicit none
 
     integer(hid_t), intent(in)                  :: file_id
     character(len=*), intent (in)               :: dsetname, aname
     real(kind=rk), intent (inout) :: attribute
+    real(kind=rk), intent (in), optional :: default_value
+    logical, intent(in), optional :: warn_if_missing
 
     integer            :: dim
     integer            :: error  ! error flags
@@ -1476,29 +1635,44 @@ contains
     integer(hid_t)     :: dset_id  ! dataset identifier
     integer(hsize_t)   :: adims(1)  ! Attribute dimension
     logical            :: exists
+    character(len=cshort*2) :: what
+    character(len=cshort*2) :: value_used
 
     ! convert input data for the attribute to the precision required by the HDF library
     dim = 1
     adims = int(dim, kind=hsize_t)
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to read "//trim(what))
 
     ! check if attribute exists
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence of "//trim(what))
 
     if (exists) then
       ! open attribute
       call h5aopen_f(dset_id, aname, attr_id, error)
+      call check_hdf5(error, file_id, "open "//trim(what))
       ! Get dataspace for attribute
       call h5aget_space_f(attr_id, aspace_id, error)
       ! read attribute data
       call h5aread_f( attr_id, H5T_NATIVE_DOUBLE, attribute, adims, error)
+      call check_hdf5(error, file_id, "read "//trim(what))
       ! close attribute
       call h5aclose_f(attr_id,error) ! Close the attribute.
       call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
     else
-      attribute = 0.0_rk
+      if (present(default_value)) then
+          attribute = default_value
+          write(value_used, '(*(g0,:,1x))') attribute
+          call warn_missing_attribute(file_id, dsetname, aname, value_used, warn_if_missing)
+      else
+          call abort(261126, "ERROR: required " // trim(what) // " is missing | file: "//trim(hdf5_filename(file_id)))
+      endif
     endif
 
     call h5dclose_f(dset_id,error)
@@ -1515,14 +1689,18 @@ contains
   !             assumed shaped arrays: it will try to read as many values as the size of the vectors
   ! OUTPUT:
   !   attribute the values read from file
+  ! An attribute is optional only if default_value is passed, which is then returned if
+  ! it is missing (with a warning if warn_if_missing=.true.). Otherwise it is required.
+  ! If it cannot be read, the code aborts.
   !-------------------------------------------------------------------------------
-  subroutine read_attrib_int(file_id, dsetname, aname, attribute, default_value)
+  subroutine read_attrib_int(file_id, dsetname, aname, attribute, default_value, warn_if_missing)
     implicit none
 
     integer(hid_t), intent(in)                     :: file_id
     character(len=*), intent (in)                  :: dsetname, aname
     integer(kind=ik), DIMENSION(:), intent (inout) :: attribute
     integer(kind=ik), DIMENSION(1:size(attribute)), intent (in), optional :: default_value
+    logical, intent(in), optional                  :: warn_if_missing
 
     integer             :: dim
     integer             :: error  ! error flags
@@ -1531,32 +1709,43 @@ contains
     integer(hid_t)      :: dset_id  ! dataset identifier
     integer(hsize_t)    :: adims(1)  ! Attribute dimension
     logical             :: exists
+    character(len=cshort*2) :: what
+    character(len=cshort*2) :: value_used
 
     ! convert input data for the attribute to the precision required by the HDF library
     dim = size(attribute)
     adims = int(dim, kind=hsize_t)
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to read "//trim(what))
 
     ! check if attribute exists
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence of "//trim(what))
 
     if (exists) then
         ! open attribute
         call h5aopen_f(dset_id, aname, attr_id, error)
+        call check_hdf5(error, file_id, "open "//trim(what))
         ! Get dataspace for attribute
         call h5aget_space_f(attr_id, aspace_id, error)
         ! read attribute data
         call h5aread_f( attr_id, H5T_NATIVE_INTEGER, attribute, adims, error)
+        call check_hdf5(error, file_id, "read "//trim(what))
         ! close attribute
         call h5aclose_f(attr_id,error) ! Close the attribute.
         call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
     else
         if (present(default_value)) then
             attribute = default_value
+            write(value_used, '(*(g0,:,1x))') attribute
+            call warn_missing_attribute(file_id, dsetname, aname, value_used, warn_if_missing)
         else
-            attribute = 0
+            call abort(261126, "ERROR: required " // trim(what) // " is missing | file: "//trim(hdf5_filename(file_id)))
         endif
     endif
 
@@ -1575,13 +1764,14 @@ contains
   ! OUTPUT:
   !   attribute the values read from file
   !-------------------------------------------------------------------------------
-  subroutine read_attrib_int2(file_id, dsetname, aname, attribute, default_value)
+  subroutine read_attrib_int2(file_id, dsetname, aname, attribute, default_value, warn_if_missing)
     implicit none
 
     integer(hid_t), intent(in)                     :: file_id
     character(len=*), intent (in)                  :: dsetname, aname
     integer(kind=ik), intent (inout)               :: attribute
     integer(kind=ik), intent (in), optional        :: default_value
+    logical, intent(in), optional                  :: warn_if_missing
 
     integer             :: dim
     integer             :: error  ! error flags
@@ -1591,24 +1781,33 @@ contains
     integer(hid_t)      :: dset_id  ! dataset identifier
     integer(hsize_t)    :: adims(1)  ! Attribute dimension
     logical             :: exists
+    character(len=cshort*2) :: what
+    character(len=cshort*2) :: value_used
 
     ! convert input data for the attribute to the precision required by the HDF library
     dim = 1
     adims = int(dim, kind=hsize_t)
 
+    ! error messages
+    what = "attribute '"//trim(aname)//"' of dataset '"//trim(dsetname)//"'"
+
     ! open the dataset
     call h5dopen_f(file_id, dsetname, dset_id, error)
+    call check_hdf5(error, file_id, "open dataset to read "//trim(what))
 
     ! check if attribute exists
     call h5aexists_f(dset_id, aname, exists, error)
+    call check_hdf5(error, file_id, "check existence of "//trim(what))
 
     if (exists) then
         ! open attribute
         call h5aopen_f(dset_id, aname, attr_id, error)
+        call check_hdf5(error, file_id, "open "//trim(what))
         ! Get dataspace for attribute
         call h5aget_space_f(attr_id, aspace_id, error)
         ! read attribute data
         call h5aread_f( attr_id, H5T_NATIVE_INTEGER, attribute_vct, adims, error)
+        call check_hdf5(error, file_id, "read "//trim(what))
         ! close attribute
         call h5aclose_f(attr_id,error) ! Close the attribute.
         call h5sclose_f(aspace_id,error) ! Terminate access to the data space.
@@ -1617,8 +1816,10 @@ contains
     else
         if (present(default_value)) then
             attribute = default_value
+            write(value_used, '(*(g0,:,1x))') attribute
+            call warn_missing_attribute(file_id, dsetname, aname, value_used, warn_if_missing)
         else
-            attribute = 0
+            call abort(261126, "ERROR: required " // trim(what) // " is missing | file: "//trim(hdf5_filename(file_id)))
         endif
     endif
 

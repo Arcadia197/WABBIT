@@ -390,14 +390,15 @@ subroutine readHDF5vct_tree(fnames, params, hvy_block, tree_ID, time, iteration,
     ! copy first 3 entries to Bs
     Bs_file(1:datarank-1) = int(size_field(1:datarank-1), kind=ik)
     ! Files created using newGhostNodes branch (after 08 04 2020) contain a version number
-    call read_attribute( file_id, "blocks", "version", version)
-    ! read time stamp (if desired)
+    ! (optional attribute: version=0 if it is not found)
+    call read_attribute( file_id, "blocks", "version", version, (/0_ik/))
+    ! read time stamp (if desired), assumed to be 0 if the file does not have it
     if (present(time)) then
-        call read_attribute(file_id, "blocks", "time", time)
+        call read_attribute(file_id, "blocks", "time", time, 0.0_rk, warn_if_missing=.true.)
     endif
-    ! read iteration (if desired)
+    ! read iteration (if desired), assumed to be 0 if the file does not have it
     if (present(iteration)) then
-        call read_attribute(file_id, "blocks", "iteration", iteration)
+        call read_attribute(file_id, "blocks", "iteration", iteration, 0_ik, warn_if_missing=.true.)
     endif
     ! done. (We'll open it again!)
     call close_file_hdf5(file_id)
@@ -423,7 +424,7 @@ subroutine readHDF5vct_tree(fnames, params, hvy_block, tree_ID, time, iteration,
     do i = 1, N_files
         if ( NblocksFile /= getNumberBlocksH5File(fnames(i)) ) then
             call abort(2408221, "You are trying to read files with different number of blocks &
-            &into one vector. You probably have the wrong files.")
+            &into one vector. You probably have the wrong files. File: "//trim(adjustl(fnames(i))))
         endif
     enddo
 
@@ -493,15 +494,21 @@ subroutine readHDF5vct_tree(fnames, params, hvy_block, tree_ID, time, iteration,
     if (version(1) >= 20240410) then
 
         ! check what Jmax and dim was saved in file
-        call read_attribute(file_id, "blocks", "max_level", tc_max_level, 100)
-        call read_attribute(file_id, "blocks", "dim", tc_dim, 0)
+        ! max_level is required for this format: block_treecode_num is encoded with the Jmax of the file
+        call read_attribute(file_id, "blocks", "max_level", tc_max_level, -1_ik)
+        if (tc_max_level < 0) then
+            call abort(261127, "ERROR: attribute 'max_level' of dataset 'blocks' is missing. Without it we cannot &
+            &decode the treecodes. File: "//trim(adjustl(fnames(1))))
+        endif
+        ! if dim is missing, it is deduced from the rank of the "blocks" array (3D: rank=4, 2D: rank=3)
+        call read_attribute(file_id, "blocks", "dim", tc_dim, datarank-1, warn_if_missing=.true.)
 
         ! compare treecode dim
         if (tc_dim /= params%dim) then
             ! treecode in input file is saved with different dimension, as this changes
             ! the interpretation we have to abort
             ! ToDo: implement conversion
-            call abort(73947887, "ERROR: Treecode in file was saved with different dimension.")
+            call abort(73947887, "ERROR: Treecode in file was saved with different dimension. File: "//trim(adjustl(fnames(1))))
         end if
 
         allocate( block_treecode(1:1, 1:1) )
@@ -813,7 +820,7 @@ subroutine read_attributes(fname, nBlocksFile, time, iteration, domain, Bs, tc_l
     real(kind=rk), dimension(1)                   :: ttime
     integer(hid_t)                                :: file_id
     integer                                       :: datarank
-    integer(kind=ik)                              :: rank, ierr, tmp1(1:3), tmp2(1:3), Nb
+    integer(kind=ik)                              :: rank, ierr, tmp1(1:3), tmp2(1:3), Nb, Bs_attribute(1:3)
     integer(kind=hsize_t)                         :: size_field(1:4)
     integer(hsize_t), dimension(2)                :: dims_treecode
     logical :: verbose = .true.
@@ -831,7 +838,7 @@ subroutine read_attributes(fname, nBlocksFile, time, iteration, domain, Bs, tc_l
     !----------------------------------------------------------------------------------
     ! Files created using the newGhostNodes branch (after 08 April 2020) contain a version number.
     ! if the number is not found, version=0.
-    call read_attribute( file_id, "blocks", "version", version)
+    call read_attribute( file_id, "blocks", "version", version, (/0_ik/))
 
     ! if (version(1) == 20200408 .and. rank==0) then
     !     write(*,*) "--------------------------------------------------------------------"
@@ -876,10 +883,16 @@ subroutine read_attributes(fname, nBlocksFile, time, iteration, domain, Bs, tc_l
         end where
     endif
 
-    call read_attribute(file_id, "blocks", "domain-size", domain)
-    call read_attribute(file_id, "blocks", "time", ttime)
+    ! check if we deal with 2D or 3D data
+    call get_rank_datafield(file_id, "blocks", datarank)
+
+    ! missing domain-size: assumed to be 1 in each direction of the data (2D: the third entry is 0, as set below)
+    call read_attribute(file_id, "blocks", "domain-size", domain, &
+    merge((/1.0_rk, 1.0_rk, 0.0_rk/), (/1.0_rk, 1.0_rk, 1.0_rk/), datarank == 3), warn_if_missing=.true.)
+    ! missing time and iteration are assumed to be 0
+    call read_attribute(file_id, "blocks", "time", ttime, (/0.0_rk/), warn_if_missing=.true.)
     time = ttime(1)
-    call read_attribute(file_id, "blocks", "iteration", iiteration)
+    call read_attribute(file_id, "blocks", "iteration", iiteration, (/0_ik/), warn_if_missing=.true.)
     iteration = iiteration(1)
     call read_attribute(file_id, "blocks", "total_number_blocks", number_blocks)
     nBlocksFile = number_blocks(1)
@@ -887,11 +900,7 @@ subroutine read_attributes(fname, nBlocksFile, time, iteration, domain, Bs, tc_l
     !---------------------------------------------------------------------------
     ! Number of blocks and blocksize
     !---------------------------------------------------------------------------
-    ! check if we deal with 2D or 3D data
-
-    call read_attribute(file_id, "blocks", "block-size", Bs)
-    call get_rank_datafield(file_id, "blocks", datarank)
-
+    ! Bs is deduced from the size of the "blocks" array, which stores Bs+1 points per direction
     if (datarank == 3) then
         ! 2D data
         call get_size_datafield( datarank, file_id, "blocks", size_field(1:datarank))
@@ -912,9 +921,13 @@ subroutine read_attributes(fname, nBlocksFile, time, iteration, domain, Bs, tc_l
 
     else
         ! crazy data
-        call abort(33321, "Datarank neither 2d nor 3d..that is unusual.")
+        call abort(33321, "Datarank neither 2d nor 3d..that is unusual. File: "//trim(adjustl(fname)))
 
     endif
+
+    ! the attribute block-size is not used (Bs is deduced above), it is only read to warn if it is missing
+    Bs_attribute = Bs
+    call read_attribute(file_id, "blocks", "block-size", Bs_attribute, Bs, warn_if_missing=.true.)
 
     !---------------------------------------------------------------------------
     ! length of treecodes in file - only needed for old versions with treecode array
@@ -922,7 +935,12 @@ subroutine read_attributes(fname, nBlocksFile, time, iteration, domain, Bs, tc_l
     ! NOTE: we do store only the treecode, not the level or refinement status
     ! so the length of this array is indeed the treecode length, and not treecode_length+2
     if (version(1) >= 20240410) then
-        call read_attribute(file_id, "blocks", "max_level", tc_length, 100)
+        ! required for this format: without it we cannot decode the treecodes (block_treecode_num)
+        call read_attribute(file_id, "blocks", "max_level", tc_length, -1_ik)
+        if (tc_length < 0) then
+            call abort(261127, "ERROR: attribute 'max_level' of dataset 'blocks' is missing. Without it we cannot &
+            &decode the treecodes. File: "//trim(adjustl(fname)))
+        endif
     else
         call get_size_datafield(2, file_id, "block_treecode", dims_treecode)
         tc_length = int(dims_treecode(1), kind=ik)
